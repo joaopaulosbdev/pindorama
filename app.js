@@ -23,9 +23,59 @@
   function swatch(key) {
     return '<span class="swatch" style="--terrain:' + art.palette[key].color + '" aria-hidden="true">' + art.palette[key].icon + '</span>';
   }
+  let audio, master, noise;
+  let soundOn = true;
+  try { soundOn = localStorage.getItem('pindorama-dice-sound') !== 'off'; } catch {}
+  function audioReady() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!soundOn || !Audio) return;
+    try {
+      if (!audio) {
+        audio = new Audio();
+        master = audio.createGain(); master.connect(audio.destination);
+        noise = audio.createBuffer(1,Math.ceil(audio.sampleRate*.06),audio.sampleRate);
+        const samples = noise.getChannelData(0);
+        for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
+      }
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+    } catch { /* Browser audio is optional. */ }
+  }
+  function diceClicks(duration,index,reduced) {
+    if (!soundOn || !master || audio.state === 'closed') return;
+    const now=audio.currentTime;
+    for(const [fraction,strength] of (reduced ? [[0,.55]] : [[.37,1],[.69,.54],[.90,.26]])){
+      const at=now+fraction*duration/1000+index*.008;
+      const hit=audio.createBufferSource(), filter=audio.createBiquadFilter(), envelope=audio.createGain();
+      hit.buffer=noise; filter.type='bandpass'; filter.frequency.value=1450+index*520; filter.Q.value=.9;
+      envelope.gain.setValueAtTime(.52*strength,at);envelope.gain.exponentialRampToValueAtTime(.001,at+.045);
+      hit.connect(filter).connect(envelope).connect(master);hit.start(at);hit.stop(at+.05);
+      const body=audio.createOscillator(), decay=audio.createGain();
+      body.frequency.setValueAtTime(420+index*80,at);body.frequency.exponentialRampToValueAtTime(155,at+.04);
+      decay.gain.setValueAtTime(.12*strength,at);decay.gain.exponentialRampToValueAtTime(.001,at+.055);
+      body.connect(decay).connect(master);body.start(at);body.stop(at+.06);
+    }
+  }
+  const soundToggle=get('sound');
+  function soundLabel(){
+    soundToggle.textContent=soundOn?'Som ligado':'Som desligado';
+    soundToggle.setAttribute('aria-pressed',String(soundOn));
+  }
+  soundToggle.addEventListener('click',()=>{
+    soundOn=!soundOn;
+    if(soundOn) audioReady();
+    if(master) master.gain.value=soundOn?1:0;
+    try {localStorage.setItem('pindorama-dice-sound',soundOn?'on':'off');} catch {}
+    soundLabel();
+  });
+  document.addEventListener('click',audioReady);
+  soundLabel();
   let rolling = false;
   async function showThrow(values) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    audioReady();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      diceClicks(0,0,true);
+      return;
+    }
     const layer = document.createElement('div');
     layer.className = 'throw-layer';
     layer.setAttribute('aria-hidden', 'true');
@@ -52,6 +102,7 @@
         });
         const sign = index ? 1 : -1;
         const duration = 940 + index * 120;
+        diceClicks(duration,index,false);
         const startX = sign * (85 + Math.random()*36);
         const trajectory = [[0,startX,-96],[0.37,startX*.45,8],[0.54,startX*.27,-20],
           [0.69,startX*.13,6],[0.8,startX*.06,-4],[0.9,2*sign,2],[1,0,0]];
