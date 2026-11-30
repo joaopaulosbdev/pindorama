@@ -140,7 +140,7 @@
     get('turn-summary').innerHTML = '<h4>' + heading + '</h4><p>' + hint + '</p>';
     get('active').textContent = s.phase === 'won' ? 'Encerrado' : current.name;
     get('map-phase').textContent = phaseNames[s.phase];
-    get('round').textContent = s.setup < 8 ? 'Fundação' : 'Rodada ' + s.round;
+    get('round').textContent = s.setup < s.players.length * 2 ? 'Fundação' : 'Rodada ' + s.round;
     get('players').innerHTML = s.players.map(p =>
       '<div class="player ' + (p.id === s.active && s.winner === null ? 'current' : '') + '" style="--player:' + p.color +
       '"><span class="avatar" aria-hidden="true">' + p.name[0] + '</span><div><strong>' + p.name + '</strong><small>' +
@@ -149,6 +149,20 @@
     get('cargo-count').textContent = G.hand(self) + ' no total';
     get('resources').innerHTML = G.resources.map(key => '<div class="resource">' + swatch(key) + '<strong>' +
       self.stock[key] + '</strong><small>' + G.labels[key] + '</small></div>').join('');
+    get('deck-count').textContent = s.deck.length + ' no baralho';
+    get('buy-card').disabled = !isAction || !G.canBuy(s);
+    get('effects').textContent = [self.sheltered && 'Paiol pronto para o temporal.', self.workParty && 'Mutirão pronto para a construção.'].filter(Boolean).join(' ');
+    const hand = get('card-hand');
+    hand.replaceChildren();
+    for (const key of new Set(self.cards)) {
+      const card = G.cards[key];
+      const button = document.createElement('button');
+      button.className = 'button ghost';
+      button.disabled = !isAction || !G.canPlay(s,key);
+      button.textContent = card.name + ' ×' + self.cards.filter(k => k === key).length + ' · ' + card.text;
+      button.addEventListener('click', () => send({type:'playCard', card:key}));
+      hand.append(button);
+    }
     const dice = s.dice ?? [0, 0];
     const faces = ['–','⚀','⚁','⚂','⚃','⚄','⚅'];
     get('dice').innerHTML = dice.map(value => '<span class="die ' + (value ? 'rolled' : '') + '" aria-hidden="true">' + faces[value] +
@@ -183,6 +197,8 @@
   function options(select, keys) {
     select.replaceChildren(...keys.map(key => new Option(G.labels[key],key)));
   }
+  get('buy-card').addEventListener('click', () => send({type:'buyCard'}));
+  get('card-rules').innerHTML = Object.values(G.cards).map(card => '<dt><strong>' + card.name + '</strong></dt><dd>' + card.text + '</dd>').join('');
   get('legend').innerHTML = [...G.resources,'ermo'].map(key => '<div class="legend-item">' + swatch(key) + G.labels[key] + '</div>').join('');
   get('roll').addEventListener('click', () => send({type:'roll'}));
   get('end').addEventListener('click', () => send({type:'end'}));
@@ -191,7 +207,7 @@
   get('confirm-reset').addEventListener('click', () => {
     get('reset-dialog').close();
     selected = null;
-    game = G.local(G.create());
+    game = G.local(G.create(Math.random, Number(get('seat-count').value)));
     persist(game.snapshot());
     render();
   });

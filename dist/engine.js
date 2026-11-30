@@ -10,7 +10,26 @@
   const players = [
     ['Você', '#ffe39c'], ['Iara', '#ff9b80'], ['Bento', '#9aeeef'], ['Luzia', '#d5b5ff'],
   ];
-  const setupOrder = [0, 1, 2, 3, 3, 2, 1, 0];
+  const cards = {
+    canal: {name:'Canoagem', text:'Receba madeira e argila. Cada rival com menos pontos que você recebe uma madeira.'},
+    feira: {name:'Feira de sementes', text:'Receba dois cereais e uma lã. Cada rival recebe um cereal.'},
+    abrigo: {name:'Paiol elevado', text:'Guarde sua carga durante o próximo temporal que causaria uma perda.'},
+    mutirao: {name:'Mutirão', text:'Seu próximo posto ou vila devolve duas madeiras e um minério após a construção.'}
+  };
+  function prepareDeck(state, rng) {
+    state.deck = shuffled(Object.keys(cards).flatMap(key => Array(5).fill(key)), rng);
+    state.players.forEach(p => { p.cards = []; });
+    return state;
+  }
+  function canBuy(s) {
+    const p = s.players[s.active];
+    return s.phase === 'act' && s.deck.length > 0 && !s.bought && p.stock.fibra >= 1 && p.stock.grao >= 1;
+  }
+  function canPlay(s, key) {
+    const p = s.players[s.active];
+    return s.phase === 'act' && !s.played && p.cards.includes(key) &&
+      !(key === 'abrigo' && p.sheltered) && !(key === 'mutirao' && p.workParty);
+  }
   const weight = [0, 0, 1, 2, 3, 4, 5, 0, 5, 4, 3, 2, 1];
   const empty = () => Object.fromEntries(resources.map(key => [key, 0]));
   const hand = player => Object.values(player.stock).reduce((total, n) => total + n, 0);
@@ -69,13 +88,14 @@
     }
     return { tiles, nodes, edges };
   }
-  function create(rng = Math.random) {
-    return {
+  function create(rng = Math.random, count = 4) {
+    if (![2,3,4].includes(count)) throw new RangeError('Escolha de dois a quatro participantes.');
+    return prepareDeck({
       version: 1, revision: 0, board: makeBoard(rng),
-      players: players.map(([name, color], id) => ({ id, name, color, stock: empty() })),
+      players: players.slice(0,count).map(([name, color], id) => ({ id, name, color, stock: empty() })),
       sites: {}, routes: {}, active: 0, setup: 0, anchor: null, phase: 'setupPost',
       round: 1, dice: null, winner: null, log: ['A expedição chegou à ilha. Escolha o local do seu primeiro posto.'],
-    };
+    }, rng);
   }
   function points(s, id) {
     return Object.values(s.sites).reduce((n, site) => n + (site.owner === id ? site.level : 0), 0);
@@ -124,6 +144,12 @@
         if (!affordable(p, kind)) return reject('Recursos insuficientes.');
         Object.entries(prices[kind]).forEach(([resource, cost]) => { p.stock[resource] -= cost; });
       }
+      if (s.phase === 'act' && kind !== 'route' && p.workParty) {
+        p.workParty = false;
+        p.stock.madeira += 2;
+        p.stock.pedra++;
+        record(s, p.name + ' concluiu um mutirão.');
+      }
       if (kind === 'route') s.routes[target] = p.id;
       if (kind === 'post') s.sites[target] = { owner: p.id, level: 1 };
       if (kind === 'town') s.sites[target].level = 2;
@@ -132,7 +158,7 @@
       if (s.phase === 'setupPost') {
         s.anchor = target;
         s.phase = 'setupRoute';
-        if (s.setup >= 4) {
+        if (s.setup >= s.players.length) {
           for (const id of s.board.nodes[target].tiles) {
             const { kind: resource } = s.board.tiles[id];
             if (resource !== 'ermo') p.stock[resource]++;
@@ -141,6 +167,8 @@
       } else if (s.phase === 'setupRoute') {
         s.setup++;
         s.anchor = null;
+        const setupOrder = s.players.map(player => player.id);
+        setupOrder.push(...setupOrder.slice().reverse());
         s.active = setupOrder[s.setup] ?? 0;
         s.phase = s.setup === setupOrder.length ? 'roll' : 'setupPost';
         if (s.phase === 'roll') record(s, 'Postos iniciais prontos. A primeira rodada começou.');
@@ -157,6 +185,11 @@
         const losses = [];
         for (const player of s.players) {
           if (hand(player) <= 7) continue;
+          if (player.sheltered) {
+            player.sheltered = false;
+            losses.push(player.name + ' protegeu a carga no paiol');
+            continue;
+          }
           const amount = Math.floor(hand(player) / 2);
           const cargo = resources.flatMap(resource => Array(player.stock[resource]).fill(resource));
           shuffled(cargo, rng).slice(0, amount).forEach(resource => { player.stock[resource]--; });
@@ -186,7 +219,34 @@
       p.stock[give] -= 4;
       p.stock[take]++;
       record(s, p.name + ' trocou recursos no entreposto.');
+    } else if (command.type === 'buyCard' && canBuy(s)) {
+      p.stock.fibra--;
+      p.stock.grao--;
+      p.cards.push(s.deck.pop());
+      s.bought = true;
+      record(s, p.name + ' comprou uma carta de saber.');
+    } else if (command.type === 'playCard' && canPlay(s, command.card)) {
+      const card = command.card;
+      p.cards.splice(p.cards.indexOf(card), 1);
+      s.played = true;
+      if (card === 'abrigo') p.sheltered = true;
+      if (card === 'mutirao') p.workParty = true;
+      if (card === 'canal') {
+        p.stock.madeira++;
+        p.stock.argila++;
+        for (const rival of s.players) {
+          if (points(s, rival.id) < points(s, p.id)) rival.stock.madeira++;
+        }
+      }
+      if (card === 'feira') {
+        s.players.forEach(player => player.stock.grao++);
+        p.stock.grao++;
+        p.stock.fibra++;
+      }
+      record(s, p.name + ' usou ' + cards[card].name + '.');
     } else if (command.type === 'end' && s.phase === 'act') {
+      s.bought = false;
+      s.played = false;
       s.active = (s.active + 1) % s.players.length;
       if (s.active === 0) s.round++;
       s.phase = 'roll';
@@ -229,6 +289,8 @@
     if (s.phase === 'roll') return { ...cmd, type: 'roll' };
     if (s.phase === 'setupPost') return build('post', legal(s, 'post'));
     if (s.phase === 'setupRoute') return build('route', legal(s, 'route'));
+    const card = p.cards.find(key => canPlay(s, key));
+    if (card) return { ...cmd, type:'playCard', card };
     const available = picks.map(kind => [kind, legal(s, kind)]).filter(([, targets]) => targets.length);
     const ready = available.find(([kind]) => affordable(p, kind));
     if (ready) return build(...ready);
@@ -239,10 +301,11 @@
       const give = resources.find(resource => resource !== take && p.stock[resource] >= 4 + (prices[kind][resource] ?? 0));
       if (give) return { ...cmd, type: 'trade', give, take };
     }
+    if (canBuy(s) && p.cards.length < 2) return { ...cmd, type:'buyCard' };
     return { ...cmd, type: 'end' };
   }
   function local(initial = create(), rng = Math.random) {
-    let state = initial;
+    let state = initial.deck ? initial : prepareDeck(structuredClone(initial), rng);
     return {
       snapshot: () => state,
       submit(command) {
@@ -252,7 +315,7 @@
       },
     };
   }
-  const api = { resources, labels, prices, create, dispatch, local, legal, points, pieces, affordable, hand, bot };
+  const api = { cards, canBuy, canPlay, resources, labels, prices, create, dispatch, local, legal, points, pieces, affordable, hand, bot };
   if (typeof module === 'object') module.exports = api;
   else root.Pindorama = api;
 })(globalThis);
