@@ -5,7 +5,7 @@
   const canvas = document.querySelector('canvas');
   const storeKey = 'pindorama-v1';
   const previousStoreKey = 'ilha-dos-colonizadores-v1';
-  const names = { route: 'Rota', post: 'Posto', town: 'Vila' };
+  const names = { route: 'Caminho', post: 'Povoado', town: 'Metrópole' };
   let game = G.local(readSave(storeKey) ?? readSave(previousStoreKey) ?? G.create());
   let selected = null, timer;
   const phaseNames = { setupPost: 'Fundação', setupRoute: 'Fundação', roll: 'Produção', act: 'Expansão', won: 'Partida encerrada' };
@@ -98,9 +98,9 @@
       ? ['Você venceu!', 'Sua expedição conquistou 10 pontos.']
       : [s.players[s.winner].name + ' venceu!', 'A expedição rival conquistou 10 pontos.'];
     if (s.active !== 0) return ['Vez de ' + s.players[s.active].name, 'Sua expedição volta a agir quando os adversários terminarem.'];
-    if (s.phase === 'setupPost') return [s.setup ? 'Funde seu segundo posto' : 'Funde seu primeiro posto',
+    if (s.phase === 'setupPost') return [s.setup ? 'Funde seu segundo povoado' : 'Funde seu primeiro povoado',
       'Escolha um cruzamento marcado no mapa. Somas como 6 e 8 saem com mais frequência que 2 ou 12.'];
-    if (s.phase === 'setupRoute') return ['Trace uma rota', 'Escolha um dos losangos ao lado do posto recém-fundado.'];
+    if (s.phase === 'setupRoute') return ['Trace um caminho', 'Escolha um dos losangos ao lado do povoado recém-fundado.'];
     if (s.phase === 'roll') return ['É a sua vez', 'Lance os dados para saber quais terrenos vão produzir.'];
     if (choosing) return ['Construir ' + names[choosing].toLowerCase(), legalAmount === 1 ? 'Selecione o local marcado no mapa.' : 'Escolha um dos ' + legalAmount + ' locais marcados no mapa.'];
     return ['Planeje sua expansão', 'Construa, troque recursos no entreposto ou encerre seu turno.'];

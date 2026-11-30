@@ -14,7 +14,7 @@
     canal: {name:'Canoagem', text:'Receba madeira e argila. Cada rival com menos pontos que você recebe uma madeira.'},
     feira: {name:'Feira de sementes', text:'Receba dois cereais e uma lã. Cada rival recebe um cereal.'},
     abrigo: {name:'Paiol elevado', text:'Guarde sua carga durante o próximo temporal que causaria uma perda.'},
-    mutirao: {name:'Mutirão', text:'Seu próximo posto ou vila devolve duas madeiras e um minério após a construção.'}
+    mutirao: {name:'Mutirão', text:'Seu próximo povoado ou metrópole devolve duas madeiras e um minério após a construção.'}
   };
   function prepareDeck(state, rng) {
     state.deck = shuffled(Object.keys(cards).flatMap(key => Array(5).fill(key)), rng);
@@ -96,7 +96,7 @@
       version: 1, revision: 0, board: makeBoard(rng),
       players: players.slice(0,count).map(([name, color], id) => ({ id, name, color, stock: empty() })),
       sites: {}, routes: {}, active: 0, setup: 0, anchor: null, phase: 'setupPost',
-      round: 1, dice: null, winner: null, log: ['A expedição chegou à ilha. Escolha o local do seu primeiro posto.'],
+      round: 1, dice: null, winner: null, log: ['A expedição chegou à ilha. Escolha o local do seu primeiro povoado.'],
     }, rng);
   }
   function points(s, id) {
@@ -155,7 +155,7 @@
       if (kind === 'route') s.routes[target] = p.id;
       if (kind === 'post') s.sites[target] = { owner: p.id, level: 1 };
       if (kind === 'town') s.sites[target].level = 2;
-      const names = { route: 'uma rota', post: 'um posto', town: 'uma vila' };
+      const names = { route: 'um caminho', post: 'um povoado', town: 'uma metrópole' };
       record(s, p.id === 0 ? 'Você construiu ' + names[kind] + '.' : p.name + ' construiu ' + names[kind] + '.');
       if (s.phase === 'setupPost') {
         s.anchor = target;
@@ -173,7 +173,7 @@
         setupOrder.push(...setupOrder.slice().reverse());
         s.active = setupOrder[s.setup] ?? 0;
         s.phase = s.setup === setupOrder.length ? 'roll' : 'setupPost';
-        if (s.phase === 'roll') record(s, 'Postos iniciais prontos. A primeira rodada começou.');
+        if (s.phase === 'roll') record(s, 'Povoados iniciais prontos. A primeira rodada começou.');
       } else if (points(s, p.id) >= 10) {
         s.winner = p.id;
         s.phase = 'won';
