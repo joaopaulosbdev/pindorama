@@ -23,12 +23,65 @@
   function swatch(key) {
     return '<span class="swatch" style="--terrain:' + art.palette[key].color + '" aria-hidden="true">' + art.palette[key].icon + '</span>';
   }
-  function send(action, focusNext = false) {
+  let rolling = false;
+  async function showThrow(values) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const layer = document.createElement('div');
+    layer.className = 'throw-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    get('board').append(layer);
+    const faces = ['⚀','⚁','⚂','⚃','⚄','⚅'];
+    const angles = ['rotateY(0deg)', 'rotateY(90deg)', 'rotateX(90deg)',
+      'rotateX(-90deg)', 'rotateY(-90deg)', 'rotateY(180deg)'];
+    try {
+      await Promise.all(values.map(async (value, index) => {
+        const caster = document.createElement('div');
+        caster.className = 'caster';
+        const cube = document.createElement('div');
+        cube.className = 'throw-cube';
+        caster.append(cube);
+        layer.append(caster);
+        // Place the rolled face toward the viewer and its opposite on the back.
+        const others = [1,2,3,4,5,6].filter(n => n !== value && n !== 7-value);
+        const sides = [value, others[0], others[1], others[2], others[3], 7-value];
+        sides.forEach((side, i) => {
+          const face = document.createElement('span');
+          face.textContent = faces[side-1];
+          face.style.transform = angles[i] + ' translateZ(0.49em)';
+          cube.append(face);
+        });
+        const sign = index ? 1 : -1;
+        const duration = 940 + index * 120;
+        const startX = sign * (85 + Math.random()*36);
+        const trajectory = [[0,startX,-96],[0.37,startX*.45,8],[0.54,startX*.27,-20],
+          [0.69,startX*.13,6],[0.8,startX*.06,-4],[0.9,2*sign,2],[1,0,0]];
+        const flight = caster.animate(trajectory.map(([offset,x,y], i) => ({
+          offset, transform: 'translate('+x+'px,'+y+'px)',
+          easing: i % 2 ? 'ease-out' : 'ease-in'
+        })), { duration, fill:'forwards' });
+        const rotation = cube.animate([
+          {transform:'rotateX(580deg) rotateY('+sign*490+'deg)'},
+          {transform:'rotateX(-13deg) rotateY('+sign*18+'deg)'}
+        ], {duration, easing:'cubic-bezier(.18,.42,.32,1)', fill:'forwards'});
+        await Promise.all([flight.finished, rotation.finished]);
+      }));
+      await new Promise(resolve => setTimeout(resolve, 330));
+    } finally { layer.remove(); }
+  }
+  async function send(action, focusNext = false) {
+    if (rolling) return;
     const s = game.snapshot();
     const result = game.submit({ actor: s.active, revision: s.revision, ...action });
     if (!result.ok) return;
     selected = null;
     persist(result.state);
+    if (action.type === 'roll') {
+      rolling = true;
+      get('roll').disabled = true;
+      try { await showThrow(result.state.dice); }
+      finally { rolling = false; render(focusNext); }
+      return;
+    }
     render(focusNext);
   }
   function scheduleBot(s) {
