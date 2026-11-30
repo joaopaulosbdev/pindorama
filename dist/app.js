@@ -1,0 +1,159 @@
+(function () {
+  'use strict';
+  const G = window.Ilha, art = window.IslandBoard;
+  const get = id => document.getElementById(id);
+  const canvas = document.querySelector('canvas');
+  const storeKey = 'ilha-dos-colonizadores-v1';
+  const names = { route: 'Rota', post: 'Posto', town: 'Vila' };
+  let game = G.local(readSave() ?? G.create());
+  let selected = null, timer;
+  const phaseNames = { setupPost: 'Fundação', setupRoute: 'Fundação', roll: 'Produção', act: 'Expansão', won: 'Partida encerrada' };
+
+  function readSave() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storeKey));
+      if (saved?.version === 1 && saved.board?.tiles?.length === 19 && saved.board?.nodes?.length === 54) return saved;
+    } catch { /* The game can run without browser storage. */ }
+    return null;
+  }
+  function persist(s) {
+    try { localStorage.setItem(storeKey, JSON.stringify(s)); } catch { /* Storage is optional. */ }
+  }
+  function swatch(key) {
+    return '<span class="swatch" style="--terrain:' + art.palette[key].color + '" aria-hidden="true">' + art.palette[key].icon + '</span>';
+  }
+  function send(action, focusNext = false) {
+    const s = game.snapshot();
+    const result = game.submit({ actor: s.active, revision: s.revision, ...action });
+    if (!result.ok) return;
+    selected = null;
+    persist(result.state);
+    render(focusNext);
+  }
+  function scheduleBot(s) {
+    clearTimeout(timer);
+    if (s.active === 0 || s.winner !== null) return;
+    timer = setTimeout(() => {
+      const current = game.snapshot();
+      if (current.revision !== s.revision || current.active !== s.active) return;
+      send(G.bot(current));
+    }, s.phase === 'act' ? 390 : 510);
+  }
+  function summary(s, choosing, legalAmount) {
+    if (s.winner !== null) return s.winner === 0
+      ? ['Você venceu!', 'Sua expedição conquistou 10 pontos.']
+      : [s.players[s.winner].name + ' venceu!', 'A expedição rival conquistou 10 pontos.'];
+    if (s.active !== 0) return ['Vez de ' + s.players[s.active].name, 'Sua expedição volta a agir quando os adversários terminarem.'];
+    if (s.phase === 'setupPost') return [s.setup ? 'Funde seu segundo posto' : 'Funde seu primeiro posto',
+      'Escolha um cruzamento marcado no mapa. Somas como 6 e 8 saem com mais frequência que 2 ou 12.'];
+    if (s.phase === 'setupRoute') return ['Trace uma rota', 'Escolha um dos losangos ao lado do posto recém-fundado.'];
+    if (s.phase === 'roll') return ['É a sua vez', 'Lance os dados para saber quais terrenos vão produzir.'];
+    if (choosing) return ['Construir ' + names[choosing].toLowerCase(), legalAmount === 1 ? 'Selecione o local marcado no mapa.' : 'Escolha um dos ' + legalAmount + ' locais marcados no mapa.'];
+    return ['Planeje sua expansão', 'Construa, troque recursos no entreposto ou encerre seu turno.'];
+  }
+  function renderTargets(s, kind) {
+    const layer = get('targets');
+    layer.replaceChildren();
+    if (!kind) return 0;
+    const locations = G.legal(s, kind);
+    for (const id of locations) {
+      const graph = kind === 'route' ? s.board.edges : s.board.nodes;
+      const {x, y} = graph[id];
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'target ' + kind;
+      button.style.left = x / art.width * 100 + '%';
+      button.style.top = y / art.height * 100 + '%';
+      const adjacent = kind === 'route' ? [] : graph[id].tiles.map(t => s.board.tiles[t])
+        .map(tile => G.labels[tile.kind] + (tile.number ? ' ' + tile.number : ''));
+      const label = names[kind] + ' · posição ' + (id + 1) + (adjacent.length ? ' · ' + adjacent.join(', ') : '');
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.addEventListener('click', event => send({ type: 'build', kind, target: id }, event.detail === 0));
+      layer.append(button);
+    }
+    return locations.length;
+  }
+  function render(focusNext = false) {
+    const s = game.snapshot();
+    const self = s.players[0], current = s.players[s.active];
+    const human = s.active === 0 && s.winner === null;
+    const isAction = human && s.phase === 'act';
+    const kind = !human ? null : s.phase === 'setupPost' ? 'post' : s.phase === 'setupRoute' ? 'route' : isAction ? selected : null;
+    art.draw(canvas, s);
+    const amount = renderTargets(s, kind);
+    const [heading, hint] = summary(s, kind, amount);
+    get('turn-summary').innerHTML = '<h4>' + heading + '</h4><p>' + hint + '</p>';
+    get('active').textContent = s.phase === 'won' ? 'Encerrado' : current.name;
+    get('map-phase').textContent = phaseNames[s.phase];
+    get('round').textContent = s.setup < 8 ? 'Fundação' : 'Rodada ' + s.round;
+    get('players').innerHTML = s.players.map(p =>
+      '<div class="player ' + (p.id === s.active && s.winner === null ? 'current' : '') + '" style="--player:' + p.color +
+      '"><span class="avatar" aria-hidden="true">' + p.name[0] + '</span><div><strong>' + p.name + '</strong><small>' +
+      G.hand(p) + ' recursos</small></div><span class="score">' + G.points(s, p.id) + ' / 10</span></div>'
+    ).join('');
+    get('cargo-count').textContent = G.hand(self) + ' no total';
+    get('resources').innerHTML = G.resources.map(key => '<div class="resource">' + swatch(key) + '<strong>' +
+      self.stock[key] + '</strong><small>' + G.labels[key] + '</small></div>').join('');
+    const dice = s.dice ?? [0, 0];
+    const faces = ['–','⚀','⚁','⚂','⚃','⚄','⚅'];
+    get('dice').innerHTML = dice.map(value => '<span class="die ' + (value ? 'rolled' : '') + '" aria-hidden="true">' + faces[value] +
+      '</span>').join('') + '<span>' + (s.dice ? dice.join(' + ') + ' = ' + (dice[0] + dice[1]) : 'Dados por lançar') + '</span>';
+    get('roll').disabled = !human || s.phase !== 'roll';
+    get('end').disabled = !isAction;
+    get('trade').disabled = !isAction || G.resources.every(key => self.stock[key] < 4);
+    get('build').replaceChildren();
+    for (const [buildKind, price] of Object.entries(G.prices)) {
+      const button = document.createElement('button');
+      button.className = 'build-row' + (selected === buildKind ? ' selected' : '');
+      button.disabled = !isAction || !G.affordable(self, buildKind) || !G.legal(s, buildKind).length;
+      button.setAttribute('aria-pressed', String(selected === buildKind));
+      button.title = Object.entries(price).map(([key, n]) => n + ' ' + G.labels[key]).join(', ');
+      button.innerHTML = '<span>' + names[buildKind] + '</span><span class="costs">' + Object.entries(price)
+        .map(([key,n]) => '<span class="cost" title="' + G.labels[key] + '">' + art.palette[key].icon + ' ' + n + '</span>').join('') + '</span>';
+      button.setAttribute('aria-label', 'Construir ' + names[buildKind].toLowerCase() + '. Custo ' + button.title);
+      button.addEventListener('click', event => {
+        selected = selected === buildKind ? null : buildKind;
+        render(event.detail === 0);
+      });
+      get('build').append(button);
+    }
+    const log = get('log');
+    log.replaceChildren(...s.log.map(line => Object.assign(document.createElement('li'), {textContent: line})));
+    if (focusNext) {
+      const next = get('targets').firstElementChild || (s.phase === 'roll' ? get('roll') : isAction ? get('end') : null);
+      next?.focus({preventScroll: true});
+    }
+    scheduleBot(s);
+  }
+  function options(select, keys) {
+    select.replaceChildren(...keys.map(key => new Option(G.labels[key],key)));
+  }
+  get('legend').innerHTML = [...G.resources,'ermo'].map(key => '<div class="legend-item">' + swatch(key) + G.labels[key] + '</div>').join('');
+  get('roll').addEventListener('click', () => send({type:'roll'}));
+  get('end').addEventListener('click', () => send({type:'end'}));
+  get('help').addEventListener('click', () => get('help-dialog').showModal());
+  get('reset').addEventListener('click', () => get('reset-dialog').showModal());
+  get('confirm-reset').addEventListener('click', () => {
+    get('reset-dialog').close();
+    selected = null;
+    game = G.local(G.create());
+    persist(game.snapshot());
+    render();
+  });
+  get('trade').addEventListener('click', () => {
+    const stock = game.snapshot().players[0].stock;
+    options(get('give'), G.resources.filter(key => stock[key] >= 4));
+    options(get('take'), G.resources.filter(key => key !== get('give').value));
+    get('trade-dialog').showModal();
+  });
+  get('give').addEventListener('change', () => options(get('take'), G.resources.filter(key => key !== get('give').value)));
+  get('trade-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const {value: give} = get('give'), {value: take} = get('take');
+    get('trade-dialog').close();
+    send({type:'trade',give,take});
+  });
+  persist(game.snapshot());
+  render();
+})();
