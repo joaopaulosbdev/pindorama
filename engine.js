@@ -11,14 +11,49 @@
     ['Você', '#ffe39c'], ['Iara', '#ff9b80'], ['Bento', '#9aeeef'], ['Luzia', '#d5b5ff'],
   ];
   const cards = {
-    canal: {name:'Canoagem', text:'Receba madeira e argila. Cada rival com menos pontos que você recebe uma madeira.'},
-    feira: {name:'Feira de sementes', text:'Receba dois cereais e uma lã. Cada rival recebe um cereal.'},
-    abrigo: {name:'Paiol elevado', text:'Guarde sua carga durante o próximo temporal que causaria uma perda.'},
-    mutirao: {name:'Mutirão', text:'Seu próximo povoado ou metrópole devolve duas madeiras e um minério após a construção.'}
+    guerreiro: {name:'Guerreiro', count:14, text:'Escolte uma carga de madeira. Receba 1 Madeira e, se algum rival tiver mais pontos, também 1 Minério.',
+      play(s,p) {
+        p.stock.madeira++;
+        if (s.players.some(rival => points(s,rival.id) > points(s,p.id))) p.stock.pedra++;
+      }},
+    oca: {name:'Oca do Pajé', count:1, text:'Abrigue suas provisões. O próximo temporal que causaria uma perda poupa toda a sua carga.',
+      play(s,p) { p.sheltered = true; }},
+    feira: {name:'Feira de Trocas', count:1, text:'Todos recebem 1 Cereal. Quem organiza a feira recebe também 1 Lã e 1 Argila.',
+      play(s,p) { s.players.forEach(rival => rival.stock.grao++); p.stock.fibra++; p.stock.argila++; }},
+    conselho: {name:'Conselho dos Anciãos', count:1, text:'Mobilize um mutirão. Após pagar e construir seu próximo povoado ou metrópole, receba 2 Madeiras e 1 Minério.',
+      play(s,p) { p.workParty = true; }},
+    casa: {name:'Casa de Saberes', count:1, text:'Diversifique seu estoque. Receba 1 unidade de cada tipo de recurso que estiver zerado na sua mão.',
+      play(s,p) { for (const key of resources) if (p.stock[key] === 0) p.stock[key]++; }},
+    santuario: {name:'Santuário Sagrado', count:1, text:'Receba 1 Lã e mais 1 Lã por metrópole que você já construiu.',
+      play(s,p) { p.stock.fibra += 1 + pieces(s,p.id).town; }},
+    trilhas: {name:'Abertura de Trilhas', count:2, text:'Prepare uma expedição. Depois de pagar e abrir seu próximo caminho, receba 1 Cereal e 2 Minérios.',
+      play(s,p) { p.trailCrew = true; }},
+    colheita: {name:'Colheita Farta', count:2, text:'Receba 1 Cereal e mais 1 por roça diferente que toque ao menos uma de suas construções.',
+      play(s,p) {
+        const fields = s.board.tiles.filter(tile => tile.kind === 'grao' && tile.nodes.some(n => s.sites[n]?.owner === p.id));
+        p.stock.grao += 1 + fields.length;
+      }},
+    exclusividade: {name:'Exclusividade', count:2, text:'Firme um contrato com o entreposto. Sua próxima troca de quatro recursos iguais rende três unidades do recurso escolhido.',
+      play(s,p) { p.contract = true; }}
   };
   function prepareDeck(state, rng) {
-    state.deck = shuffled(Object.keys(cards).flatMap(key => Array(5).fill(key)), rng);
+    state.deckEdition = 2;
+    state.deck = shuffled(Object.entries(cards).flatMap(([key,card]) => Array(card.count).fill(key)), rng);
     state.players.forEach(p => { p.cards = []; });
+    return state;
+  }
+  function upgradeDeck(initial, rng) {
+    if (initial.deckEdition === 2) return initial;
+    const state = prepareDeck(structuredClone(initial), rng);
+    const held = initial.players.map(p => p.cards?.length ?? 0);
+    const spent = initial.deck ? 20 - initial.deck.length - held.reduce((a,b) => a+b,0) : 0;
+    state.deck.splice(0, Math.max(0,spent));
+    state.newCard = null;
+    state.players.forEach((p,i) => {
+      p.cards = state.deck.splice(0,held[i]);
+      const oldIndex = initial.players[i].cards?.lastIndexOf(initial.newCard) ?? -1;
+      if (i === state.active && oldIndex >= 0) state.newCard = p.cards[oldIndex];
+    });
     return state;
   }
   function canBuy(s) {
@@ -30,7 +65,8 @@
     const copies = p.cards.filter(card => card === key).length;
     const freshCopy = s.newCard === key ? 1 : 0;
     return (s.phase === 'roll' || s.phase === 'act') && !s.played && copies > freshCopy &&
-      !(key === 'abrigo' && p.sheltered) && !(key === 'mutirao' && p.workParty);
+      !(key === 'oca' && p.sheltered) && !(key === 'conselho' && p.workParty) &&
+      !(key === 'trilhas' && p.trailCrew) && !(key === 'exclusividade' && p.contract);
   }
   const weight = [0, 0, 1, 2, 3, 4, 5, 0, 5, 4, 3, 2, 1];
   const empty = () => Object.fromEntries(resources.map(key => [key, 0]));
@@ -152,6 +188,12 @@
         p.stock.pedra++;
         record(s, p.name + ' concluiu um mutirão.');
       }
+      if (s.phase === 'act' && kind === 'route' && p.trailCrew) {
+        p.stock.grao++;
+        p.stock.pedra += 2;
+        p.trailCrew = false;
+        record(s, p.name + ' recebeu a carga da expedição.');
+      }
       if (kind === 'route') s.routes[target] = p.id;
       if (kind === 'post') s.sites[target] = { owner: p.id, level: 1 };
       if (kind === 'town') s.sites[target].level = 2;
@@ -189,7 +231,7 @@
           if (hand(player) <= 7) continue;
           if (player.sheltered) {
             player.sheltered = false;
-            losses.push(player.name + ' protegeu a carga no paiol');
+            losses.push(player.name + ' protegeu a carga');
             continue;
           }
           const amount = Math.floor(hand(player) / 2);
@@ -219,7 +261,8 @@
         return reject('Ofereça quatro recursos iguais para receber um de outro tipo.');
       }
       p.stock[give] -= 4;
-      p.stock[take]++;
+      p.stock[take] += p.contract ? 3 : 1;
+      p.contract = false;
       record(s, p.name + ' trocou recursos no entreposto.');
     } else if (command.type === 'buyCard' && canBuy(s)) {
       p.stock.fibra--;
@@ -227,25 +270,12 @@
       s.newCard = s.deck.pop();
       p.cards.push(s.newCard);
       s.bought = true;
-      record(s, p.name + ' comprou uma carta de saber.');
+      record(s, p.name + ' comprou uma carta de desenvolvimento.');
     } else if (command.type === 'playCard' && canPlay(s, command.card)) {
       const card = command.card;
       p.cards.splice(p.cards.indexOf(card), 1);
       s.played = true;
-      if (card === 'abrigo') p.sheltered = true;
-      if (card === 'mutirao') p.workParty = true;
-      if (card === 'canal') {
-        p.stock.madeira++;
-        p.stock.argila++;
-        for (const rival of s.players) {
-          if (points(s, rival.id) < points(s, p.id)) rival.stock.madeira++;
-        }
-      }
-      if (card === 'feira') {
-        s.players.forEach(player => player.stock.grao++);
-        p.stock.grao++;
-        p.stock.fibra++;
-      }
+      cards[card].play(s,p);
       record(s, p.name + ' usou ' + cards[card].name + '.');
     } else if (command.type === 'end' && s.phase === 'act') {
       s.bought = false;
@@ -310,7 +340,7 @@
     return { ...cmd, type: 'end' };
   }
   function local(initial = create(), rng = Math.random) {
-    let state = initial.deck ? initial : prepareDeck(structuredClone(initial), rng);
+    let state = upgradeDeck(initial, rng);
     return {
       snapshot: () => state,
       submit(command) {

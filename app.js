@@ -151,7 +151,7 @@
       self.stock[key] + '</strong><small>' + G.labels[key] + '</small></div>').join('');
     get('deck-count').textContent = s.deck.length + ' no baralho';
     get('buy-card').disabled = !isAction || !G.canBuy(s);
-    get('effects').textContent = [self.sheltered && 'Paiol pronto para o temporal.', self.workParty && 'Mutirão pronto para a construção.'].filter(Boolean).join(' ');
+    get('effects').textContent = [self.sheltered && 'Carga protegida do próximo temporal.', self.workParty && 'Mutirão pronto para a construção.', self.trailCrew && 'Expedição pronta para o próximo caminho.', self.contract && 'Contrato ativo: a próxima troca rende 3.'].filter(Boolean).join(' ');
     const hand = get('card-hand');
     hand.replaceChildren();
     for (const key of new Set(self.cards)) {
@@ -170,6 +170,9 @@
       '</span>').join('') + '<span>' + (s.dice ? dice.join(' + ') + ' = ' + (dice[0] + dice[1]) : 'Dados por lançar') + '</span>';
     get('roll').disabled = !human || s.phase !== 'roll';
     get('end').disabled = !isAction;
+    get('trade').textContent = 'Trocar no entreposto · 4 por ' + (self.contract ? 3 : 1);
+    get('trade-rate').textContent = self.contract ? 'Receber 3' : 'Receber 1';
+    get('trade-hint').textContent = self.contract ? 'Seu contrato rende três unidades do tipo escolhido.' : 'Entregue quatro recursos iguais e receba um de outro tipo.';
     get('trade').disabled = !isAction || G.resources.every(key => self.stock[key] < 4);
     get('build').replaceChildren();
     for (const [buildKind, price] of Object.entries(G.prices)) {
@@ -199,7 +202,7 @@
     select.replaceChildren(...keys.map(key => new Option(G.labels[key],key)));
   }
   get('buy-card').addEventListener('click', () => send({type:'buyCard'}));
-  get('card-rules').innerHTML = Object.values(G.cards).map(card => '<dt><strong>' + card.name + '</strong></dt><dd>' + card.text + '</dd>').join('');
+  get('card-rules').innerHTML = Object.values(G.cards).map(card => '<dt><strong>' + card.name + ' ×' + card.count + '</strong></dt><dd>' + card.text + '</dd>').join('');
   const regions = { madeira:'Mata', argila:'Barreira', fibra:'Campina', grao:'Roça', pedra:'Serra', ermo:'Deserto' };
   get('legend').innerHTML = [...G.resources,'ermo'].map(key => '<div class="legend-item">' + swatch(key) + regions[key] + (key === 'ermo' ? '' : ' · ' + G.labels[key]) + '</div>').join('');
   get('roll').addEventListener('click', () => send({type:'roll'}));
