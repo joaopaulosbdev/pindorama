@@ -1,17 +1,18 @@
 (function () {
   'use strict';
-  const G = window.Ilha, art = window.IslandBoard;
+  const G = window.Pindorama, art = window.IslandBoard;
   const get = id => document.getElementById(id);
   const canvas = document.querySelector('canvas');
-  const storeKey = 'ilha-dos-colonizadores-v1';
+  const storeKey = 'pindorama-v1';
+  const previousStoreKey = 'ilha-dos-colonizadores-v1';
   const names = { route: 'Rota', post: 'Posto', town: 'Vila' };
-  let game = G.local(readSave() ?? G.create());
+  let game = G.local(readSave(storeKey) ?? readSave(previousStoreKey) ?? G.create());
   let selected = null, timer;
   const phaseNames = { setupPost: 'Fundação', setupRoute: 'Fundação', roll: 'Produção', act: 'Expansão', won: 'Partida encerrada' };
 
-  function readSave() {
+  function readSave(key) {
     try {
-      const saved = JSON.parse(localStorage.getItem(storeKey));
+      const saved = JSON.parse(localStorage.getItem(key));
       if (saved?.version === 1 && saved.board?.tiles?.length === 19 && saved.board?.nodes?.length === 54) return saved;
     } catch { /* The game can run without browser storage. */ }
     return null;

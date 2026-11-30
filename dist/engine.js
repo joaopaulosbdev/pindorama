@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   const resources = ['madeira', 'argila', 'fibra', 'grao', 'pedra'];
-  const labels = { madeira: 'Madeira', argila: 'Argila', fibra: 'Fibra', grao: 'Grão', pedra: 'Pedra', ermo: 'Ermo' };
+  const labels = { madeira: 'Madeira', argila: 'Argila', fibra: 'Lã', grao: 'Cereal', pedra: 'Minério', ermo: 'Ermo' };
   const prices = {
     route: { madeira: 1, argila: 1 },
     post: { madeira: 1, argila: 1, fibra: 1, grao: 1 },
@@ -254,5 +254,5 @@
   }
   const api = { resources, labels, prices, create, dispatch, local, legal, points, pieces, affordable, hand, bot };
   if (typeof module === 'object') module.exports = api;
-  else root.Ilha = api;
+  else root.Pindorama = api;
 })(globalThis);

@@ -1,4 +1,4 @@
-# Ilha dos Colonizadores
+# Pindorama
 
 Jogo de navegador em português para uma pessoa e três adversários computacionais. A meta é chegar a 10 pontos. A partida é salva no navegador.
 

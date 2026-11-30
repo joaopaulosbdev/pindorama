@@ -65,7 +65,7 @@ test('fundação alternada, distância e ações inválidas', () => {
   ]) assert.equal(G.dispatch(s,cmd).state, s);
 });
 
-test('vila custa dois grãos e três pedras e dobra a produção', () => {
+test('vila custa dois cereais e três minérios e dobra a produção', () => {
   let s = setup(22);
   s.phase = 'act';
   const stock = s.players[0].stock;
