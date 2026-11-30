@@ -1,5 +1,7 @@
 # Pindorama
 
+[Jogar Pindorama no navegador](https://joaopaulosbdev.github.io/pindorama/dist/index.html)
+
 Jogo de navegador em português para uma pessoa e três adversários computacionais. A meta é chegar a 10 pontos. A partida é salva no navegador.
 
 ## Rodar e testar
