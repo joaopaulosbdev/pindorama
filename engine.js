@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   const resources = ['madeira', 'argila', 'fibra', 'grao', 'pedra'];
-  const labels = { madeira: 'Madeira', argila: 'Argila', fibra: 'Lã', grao: 'Cereal', pedra: 'Minério', ermo: 'Ermo' };
+  const labels = { madeira: 'Madeira', argila: 'Argila', fibra: 'Lã', grao: 'Cereal', pedra: 'Minério', ermo: 'Deserto' };
   const prices = {
     route: { madeira: 1, argila: 1 },
     post: { madeira: 1, argila: 1, fibra: 1, grao: 1 },
@@ -27,7 +27,9 @@
   }
   function canPlay(s, key) {
     const p = s.players[s.active];
-    return s.phase === 'act' && !s.played && p.cards.includes(key) &&
+    const copies = p.cards.filter(card => card === key).length;
+    const freshCopy = s.newCard === key ? 1 : 0;
+    return (s.phase === 'roll' || s.phase === 'act') && !s.played && copies > freshCopy &&
       !(key === 'abrigo' && p.sheltered) && !(key === 'mutirao' && p.workParty);
   }
   const weight = [0, 0, 1, 2, 3, 4, 5, 0, 5, 4, 3, 2, 1];
@@ -222,7 +224,8 @@
     } else if (command.type === 'buyCard' && canBuy(s)) {
       p.stock.fibra--;
       p.stock.grao--;
-      p.cards.push(s.deck.pop());
+      s.newCard = s.deck.pop();
+      p.cards.push(s.newCard);
       s.bought = true;
       record(s, p.name + ' comprou uma carta de saber.');
     } else if (command.type === 'playCard' && canPlay(s, command.card)) {
@@ -247,6 +250,7 @@
     } else if (command.type === 'end' && s.phase === 'act') {
       s.bought = false;
       s.played = false;
+      s.newCard = null;
       s.active = (s.active + 1) % s.players.length;
       if (s.active === 0) s.round++;
       s.phase = 'roll';
@@ -286,11 +290,12 @@
       values.sort((a, b) => b.value - a.value);
       return { ...cmd, type: 'build', kind, target: values[0].target };
     };
+    const card = p.cards.find(key => canPlay(s, key));
+    if (card) return { ...cmd, type:'playCard', card };
     if (s.phase === 'roll') return { ...cmd, type: 'roll' };
     if (s.phase === 'setupPost') return build('post', legal(s, 'post'));
     if (s.phase === 'setupRoute') return build('route', legal(s, 'route'));
-    const card = p.cards.find(key => canPlay(s, key));
-    if (card) return { ...cmd, type:'playCard', card };
+
     const available = picks.map(kind => [kind, legal(s, kind)]).filter(([, targets]) => targets.length);
     const ready = available.find(([kind]) => affordable(p, kind));
     if (ready) return build(...ready);

@@ -158,7 +158,8 @@
       const card = G.cards[key];
       const button = document.createElement('button');
       button.className = 'button ghost';
-      button.disabled = !isAction || !G.canPlay(s,key);
+      button.disabled = !human || !G.canPlay(s,key);
+      if (s.newCard === key && human && self.cards.filter(card => card === key).length === 1) button.title = 'Disponível no seu próximo turno';
       button.textContent = card.name + ' ×' + self.cards.filter(k => k === key).length + ' · ' + card.text;
       button.addEventListener('click', () => send({type:'playCard', card:key}));
       hand.append(button);
@@ -199,7 +200,8 @@
   }
   get('buy-card').addEventListener('click', () => send({type:'buyCard'}));
   get('card-rules').innerHTML = Object.values(G.cards).map(card => '<dt><strong>' + card.name + '</strong></dt><dd>' + card.text + '</dd>').join('');
-  get('legend').innerHTML = [...G.resources,'ermo'].map(key => '<div class="legend-item">' + swatch(key) + G.labels[key] + '</div>').join('');
+  const regions = { madeira:'Mata', argila:'Barreira', fibra:'Campina', grao:'Roça', pedra:'Serra', ermo:'Deserto' };
+  get('legend').innerHTML = [...G.resources,'ermo'].map(key => '<div class="legend-item">' + swatch(key) + regions[key] + (key === 'ermo' ? '' : ' · ' + G.labels[key]) + '</div>').join('');
   get('roll').addEventListener('click', () => send({type:'roll'}));
   get('end').addEventListener('click', () => send({type:'end'}));
   get('help').addEventListener('click', () => get('help-dialog').showModal());

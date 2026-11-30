@@ -119,7 +119,7 @@
         for(let i=0;i<dots;i++) circle(ctx,x+(i-(dots-1)/2)*3,y+10,1.05,hot?'#9b3c37':'#535642');
       } else {
         ctx.fillStyle='#f0dfb3';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.font='bold 11px Georgia';ctx.fillText('ERMO',x,y);
+        ctx.font='bold 11px Georgia';ctx.fillText('DESERTO',x,y);
       }
     }
     for (const edge of s.board.edges) {
